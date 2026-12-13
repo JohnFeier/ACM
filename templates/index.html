@@ -1,1 +1,370 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ACM — Local Playtest Prototype</title>
+  <style>
+    :root {
+      --bg: #0f2f32;
+      --panel: #153e42;
+      --paper: #ffdead;
+      --ink: #1a2426;
+      --accent: #e09f3e;
+      --danger: #d9534f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: #f7f4ec;
+      line-height: 1.45;
+    }
+    header {
+      background: #0a2224;
+      padding: 14px 22px;
+      border-bottom: 2px solid var(--accent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; color: var(--paper); }
+    .hud { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.9rem; }
+    .pill {
+      background: var(--panel);
+      border: 1px solid #2a5d62;
+      padding: 5px 10px;
+      border-radius: 6px;
+    }
+    main {
+      max-width: 960px;
+      margin: 22px auto;
+      padding: 0 16px 40px;
+      display: grid;
+      gap: 18px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid #2b6166;
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .card.paper {
+      background: var(--paper);
+      color: var(--ink);
+      border-color: #c9a66b;
+    }
+    h2, h3 { margin-top: 0; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    input[type="text"], input[type="number"], select {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #3c787e;
+      background: #0d282b;
+      color: #fff;
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--accent);
+      color: #161616;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.92rem;
+    }
+    button:hover { filter: brightness(1.06); }
+    button.secondary { background: #2c6469; color: #fff; }
+    button.danger { background: var(--danger); color: #fff; }
+    .option-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin-bottom: 8px;
+      background: #fff8eb;
+      color: var(--ink);
+      border: 1px solid #bfa16f;
+      padding: 10px 12px;
+    }
+    .option-btn:hover { background: #ffecc7; }
+    .meta { font-size: 0.84rem; opacity: 0.85; }
+    .error {
+      background: #5c1f1d;
+      border: 1px solid var(--danger);
+      padding: 10px 12px;
+      border-radius: 6px;
+      display: none;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #2c6166; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ACM — American Cycle & Market Simulation</h1>
+    <div class="hud" id="hud" style="display:none;">
+      <div class="pill">Run: <strong id="hudRun">-</strong></div>
+      <div class="pill">Credits: <strong id="hudCr">1000</strong> CR</div>
+      <div class="pill">Credibility: <strong id="hudFc">50</strong> FC</div>
+      <div class="pill">Friction: <strong id="hudFp">0</strong> FP</div>
+      <div class="pill">CPS: <strong id="hudCps">-</strong></div>
+    </div>
+  </header>
 
+  <main>
+    <div class="error" id="errBox"></div>
+
+    <section class="card" id="setupCard">
+      <h2>Start Playtest Run</h2>
+      <div class="row" style="margin-bottom:12px;">
+        <label>Handle: <input type="text" id="handleInput" value="@johnfeier" /></label>
+        <label>Track:
+          <select id="modeSelect">
+            <option value="keep_it_real">Let's keep it real! (Canonical History)</option>
+            <option value="build_your_own">Build your own American history. (Alt-History + FP)</option>
+          </select>
+        </label>
+        <button onclick="startRun()">Launch 1788 Run</button>
+      </div>
+      <p class="meta">Navigate historical inflection points, clear the 2026 Reconciliation Gate, and forecast post-2026 political & economic markets.</p>
+    </section>
+
+    <section class="card paper" id="historyCard" style="display:none;">
+      <div class="meta" id="stepMeta"></div>
+      <h2 id="stepTitle"></h2>
+      <p id="stepDispatch"></p>
+
+      <div class="row" style="margin-bottom:12px;">
+        <label>Stake (CR): <input type="number" id="stakeInput" value="100" min="10" step="10" style="width:95px;" /></label>
+        <label>Confidence (0.1–1.0): <input type="number" id="confInput" value="0.6" min="0.1" max="1.0" step="0.1" style="width:80px;" /></label>
+      </div>
+
+      <div id="optionsList"></div>
+
+      <div id="customEBox" style="display:none; margin-top:10px;">
+        <input type="text" id="customText" placeholder="Describe specific policy/economic lever & outcome..." style="width:72%;" />
+        <button onclick="submitChoice('E')">Submit Custom E</button>
+      </div>
+    </section>
+
+    <section class="card" id="gateCard" style="display:none;">
+      <h2>2026 Reconciliation Gate</h2>
+      <p id="gateText">Evaluate accumulated Friction Points (FP) before entering live post-2026 markets.</p>
+      <button onclick="runReconcile()">Evaluate 2026 Gate</button>
+      <div id="gateResult" style="margin-top:12px;"></div>
+    </section>
+
+    <section class="card" id="liveCard" style="display:none;">
+      <h2>Post-2026 Live Political & Economic Markets</h2>
+      <div id="marketsList"></div>
+
+      <h3 style="margin-top:20px;">Active & Settled Bets</h3>
+      <div id="betsList" class="meta">No bets placed yet.</div>
+    </section>
+
+    <section class="card" id="logCard" style="display:none;">
+      <h3>Run Summary & Choice Log</h3>
+      <p class="meta" id="highlightsText"></p>
+      <div id="choiceLog"></div>
+      <div id="leaderboardBox" style="margin-top:16px;"></div>
+    </section>
+  </main>
+
+  <script>
+    let state = null;
+
+    function showError(msg) {
+      const box = document.getElementById("errBox");
+      if (!msg) { box.style.display = "none"; return; }
+      box.textContent = msg;
+      box.style.display = "block";
+    }
+
+    async function postJson(url, payload) {
+      showError("");
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showError(data.error || "Request failed.");
+        return null;
+      }
+      return data;
+    }
+
+    async function startRun() {
+      const handle = document.getElementById("handleInput").value;
+      const mode = document.getElementById("modeSelect").value;
+      const data = await postJson("/api/start", { handle, mode });
+      if (data) { state = data; render(); }
+    }
+
+    async function submitChoice(key) {
+      const stake_cr = parseFloat(document.getElementById("stakeInput").value || "50");
+      const confidence = parseFloat(document.getElementById("confInput").value || "0.5");
+      const custom_text = document.getElementById("customText").value;
+      const data = await postJson("/api/choose", {
+        run_id: state.run_id, key, stake_cr, confidence, custom_text
+      });
+      if (data) {
+        document.getElementById("customEBox").style.display = "none";
+        document.getElementById("customText").value = "";
+        state = data;
+        render();
+      }
+    }
+
+    async function runReconcile() {
+      const data = await postJson("/api/reconcile", { run_id: state.run_id });
+      if (data) { state = data; render(); }
+    }
+
+    async function doRollback(step_index) {
+      const data = await postJson("/api/rollback", { run_id: state.run_id, step_index });
+      if (data) { state = data; render(); }
+    }
+
+    async function placeBet(market_id, side) {
+      const stake_cr = parseFloat(prompt("Stake in CR:", "100") || "0");
+      if (!stake_cr) return;
+      const confidence = parseFloat(prompt("Confidence (0.1 to 1.0):", "0.7") || "0.7");
+      let custom_thesis = "";
+      if (side === "E_OTHER") {
+        custom_thesis = prompt("Enter custom market thesis:") || "";
+      }
+      const data = await postJson("/api/bet", {
+        run_id: state.run_id, market_id, side, stake_cr, confidence, custom_thesis
+      });
+      if (data) { state = data; render(); }
+    }
+
+    async function reverseBet(bet_id) {
+      const data = await postJson("/api/reverse-bet", { run_id: state.run_id, bet_id });
+      if (data) { state = data; render(); }
+    }
+
+    async function settleBet(bet_id, hit) {
+      const data = await postJson("/api/settle-bet", { run_id: state.run_id, bet_id, hit });
+      if (data) { state = data; render(); }
+    }
+
+    function render() {
+      if (!state) return;
+      document.getElementById("setupCard").style.display = "none";
+      document.getElementById("hud").style.display = "flex";
+      document.getElementById("logCard").style.display = "block";
+
+      document.getElementById("hudRun").textContent = state.run_id;
+      document.getElementById("hudCr").textContent = state.portfolio_cr;
+      document.getElementById("hudFc").textContent = state.forecast_credibility;
+      document.getElementById("hudFp").textContent = state.friction_points;
+      document.getElementById("hudCps").textContent = state.scores.cps;
+
+      document.getElementById("historyCard").style.display = state.phase === "historical_gauntlet" ? "block" : "none";
+      document.getElementById("gateCard").style.display = state.phase === "reconciliation_gate" ? "block" : "none";
+      document.getElementById("liveCard").style.display = state.phase === "post_2026_live" ? "block" : "none";
+
+      if (state.phase === "historical_gauntlet" && state.current_step) {
+        const st = state.current_step;
+        document.getElementById("stepMeta").textContent = `Step ${state.step_index + 1} of ${state.total_steps} • ${st.arc} • ${st.kind}`;
+        document.getElementById("stepTitle").textContent = st.title;
+        document.getElementById("stepDispatch").textContent = st.dispatch;
+        const list = document.getElementById("optionsList");
+        list.innerHTML = "";
+        st.options.forEach(opt => {
+          const btn = document.createElement("button");
+          btn.className = "option-btn";
+          btn.textContent = `${opt.key}. ${opt.label} (Odds ${opt.odds}x | Rarity ${opt.rarity} | +${opt.fp} FP)`;
+          btn.onclick = () => {
+            if (opt.key === "E") {
+              document.getElementById("customEBox").style.display = "block";
+            } else {
+              submitChoice(opt.key);
+            }
+          };
+          list.appendChild(btn);
+        });
+      }
+
+      if (state.phase === "reconciliation_gate") {
+        const gs = state.gate_summary || {};
+        const resDiv = document.getElementById("gateResult");
+        if (gs.outcome) {
+          let html = `<p><strong>${gs.outcome}</strong></p>`;
+          if (gs.flagged_turns) {
+            html += `<p>Flagged high-friction turns (click to roll back and replay):</p>`;
+            gs.flagged_turns.forEach(t => {
+              html += `<button class="danger" style="margin-right:8px;" onclick="doRollback(${t.step_index})">Rollback to ${t.year} (+${t.fp_added} FP)</button>`;
+            });
+          }
+          resDiv.innerHTML = html;
+        } else {
+          resDiv.innerHTML = "";
+        }
+      }
+
+      if (state.phase === "post_2026_live") {
+        const mDiv = document.getElementById("marketsList");
+        mDiv.innerHTML = state.live_markets.map(m => `
+          <div class="card" style="background:#0f2f32; margin-bottom:10px;">
+            <strong>${m.title}</strong> <span class="meta">(Odds ${m.odds}x • Rarity ${m.rarity})</span>
+            <p style="margin:6px 0;">${m.question}</p>
+            <div class="meta" style="margin-bottom:8px;">Criteria: ${m.criteria}</div>
+            <button onclick="placeBet('${m.market_id}', 'YES')">Bet YES</button>
+            <button class="secondary" onclick="placeBet('${m.market_id}', 'NO')">Bet NO</button>
+            <button class="secondary" onclick="placeBet('${m.market_id}', 'E_OTHER')">Custom E</button>
+          </div>
+        `).join("");
+
+        const bDiv = document.getElementById("betsList");
+        if (!state.bets.length) {
+          bDiv.textContent = "No bets placed yet.";
+        } else {
+          bDiv.innerHTML = `<table>
+            <tr><th>ID</th><th>Market</th><th>Side</th><th>Stake</th><th>Status</th><th>Actions</th></tr>
+            ${state.bets.map(b => `
+              <tr>
+                <td>${b.bet_id}</td>
+                <td>${b.title}</td>
+                <td>${b.side}</td>
+                <td>${b.stake_cr} CR @ ${b.odds}x</td>
+                <td>${b.status}</td>
+                <td>
+                  ${b.status === "open" ? `
+                    <button class="secondary" onclick="reverseBet('${b.bet_id}')">Reverse</button>
+                    <button onclick="settleBet('${b.bet_id}', true)">Sim Win</button>
+                    <button class="danger" onclick="settleBet('${b.bet_id}', false)">Sim Loss</button>
+                  ` : "-"}
+                </td>
+              </tr>
+            `).join("")}
+          </table>`;
+        }
+      }
+
+      document.getElementById("highlightsText").textContent =
+        `Best Call: ${state.best_call} | Biggest Miss: ${state.biggest_miss}`;
+
+      document.getElementById("choiceLog").innerHTML = state.choice_log.length
+        ? `<table><tr><th>Year</th><th>Choice</th><th>CR Δ</th><th>FC Δ</th><th>FP</th></tr>` +
+          state.choice_log.map(c => `<tr><td>${c.year}</td><td>${c.label}</td><td>${c.cr_delta}</td><td>${c.fc_delta}</td><td>${c.fp_added}</td></tr>`).join("") +
+          `</table>`
+        : `<p class="meta">No historical choices logged yet.</p>`;
+
+      if (state.leaderboard && state.leaderboard.length) {
+        document.getElementById("leaderboardBox").innerHTML = `<h3>Top Players List</h3><table>
+          <tr><th>Handle</th><th>Mode</th><th>CPS</th><th>FC</th><th>CR</th><th>Gate</th></tr>
+          ${state.leaderboard.map(r => `<tr><td>${r.handle}</td><td>${r.mode}</td><td>${r.cps}</td><td>${r.fc}</td><td>${r.cr}</td><td>${r.gate}</td></tr>`).join("")}
+        </table>`;
+      }
+    }
+  </script>
+</body>
+</html>
