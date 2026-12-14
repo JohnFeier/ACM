@@ -111,13 +111,14 @@ def log_acm_turn_and_session(
     uid: str | None = None,
     db: Any | None = None,
     webhook_url: str | None = None,
+    event_type: str = "neuroplasticity_turn",
 ) -> dict[str, Any]:
-    """Saves session state to Firestore and logs turn/neuroplasticity telemetry to Sheets."""
+    """Saves session state to Firestore and logs turn or reconciliation telemetry to Sheets."""
     saved_doc_id = save_acm_session_firestore(session_data=session_data, uid=uid, db=db)
 
     sheets_ok = post_sheets_telemetry(
         project="acm",
-        event_type="neuroplasticity_turn",
+        event_type=event_type,
         payload={
             "uid": uid or "anonymous",
             "run_id": session_data.get("run_id"),
