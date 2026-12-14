@@ -121,6 +121,22 @@ TIMELINE_STEPS: list[dict[str, Any]] = [
             {"key": "E", "label": "Other (Custom AI Move)", "fp": 12, "odds": 2.5, "rarity": 0.78},
         ],
     },
+    {
+        "step_id": "2026_pivot",
+        "year": 2026,
+        "kind": "pivot",
+        "arc": "Automation -> 2026 Regime Pivot",
+        "title": "2026 Pivot: Sovereign Debt, Grid Bottlenecks & AI Labor Shift",
+        "dispatch": "Entering 2026, mounting fiscal debt, regional power-grid constraints, and rapid AI workflow automation test whether institutional rules adapt smoothly or fracture.",
+        "canonical_choice": "A",
+        "options": [
+            {"key": "A", "label": "Pair grid & industrial permitting reform with targeted fiscal discipline", "fp": 0, "odds": 1.6, "rarity": 0.42},
+            {"key": "B", "label": "Lean on open-ended deficit stimulus & emergency liquidity", "fp": 16, "odds": 2.2, "rarity": 0.66},
+            {"key": "C", "label": "Impose sweeping tariffs & industrial controls without grid upgrades", "fp": 18, "odds": 2.5, "rarity": 0.75},
+            {"key": "D", "label": "Freeze structural regulation & let market cycles clear unassisted", "fp": 22, "odds": 2.8, "rarity": 0.82},
+            {"key": "E", "label": "Other (Custom AI Move)", "fp": 12, "odds": 2.6, "rarity": 0.80},
+        ],
+    },
 ]
 
 LIVE_POST_2026_MARKETS: list[dict[str, Any]] = [
@@ -407,5 +423,8 @@ def api_rollback() -> Any:
     s.portfolio_cr = round(1000.0 + sum(c.get("cr_delta", 0.0) for c in kept), 2)
     s.forecast_credibility = round(50.0 + sum(c.get("fc_delta", 0.0) for c in kept), 2)
 
-    if __name__ == "__main__":
-       app.run(debug=True, port=5000)
+    return jsonify(serialize_session(s))
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5000)
