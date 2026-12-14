@@ -5,8 +5,55 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime, timedelta
 from typing import Any
 from flask import Flask, jsonify, render_template, request
+from telemetry_sync import log_acm_turn_and_session
+import json
+import os
+import urllib.request
+
 
 app = Flask(__name__)
+
+CLARITY_API_BASE = os.getenv("CLARITY_API_BASE", "https://contextfinder.johnfeier.com").rstrip("/")
+
+
+
+def classify_via_clarity(text: str, timeout: float = 8.0) -> dict[str, Any]:
+    """Extracts a 3-noun triad and 36-domain coordinates from clarity-api with safe local fallback."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return {"source": "fallback", "triad": [], "domains": [], "operator": "FORGE", "tension_score": 50}
+    try:
+        req1 = urllib.request.Request(
+            f"{CLARITY_API_BASE}/extract-triad",
+            data=json.dumps({"text": cleaned}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req1, timeout=timeout) as resp1:
+            triad_data = json.loads(resp1.read().decode("utf-8"))
+        nouns = triad_data.get("nouns") or []
+        if len(nouns) < 3:
+            raise ValueError("Incomplete triad returned")
+
+        req2 = urllib.request.Request(
+            f"{CLARITY_API_BASE}/batch-triads",
+            data=json.dumps({"triads": [nouns[:3]]}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req2, timeout=timeout) as resp2:
+            batch_data = json.loads(resp2.read().decode("utf-8"))
+        row = (batch_data.get("matrix") or [{}])[0]
+        return {
+            "source": "clarity_api_36d",
+            "triad": nouns[:3],
+            "domains": row.get("domains") or [],
+            "operator": row.get("inferred_operator") or "FORGE",
+            "tension_score": row.get("tension_score", 50),
+            "fragility_score": row.get("fragility_score", 50),
+        }
+    except Exception:
+        return {"source": "fallback", "triad": [], "domains": [], "operator": "FORGE", "tension_score": 50}
 
 # --- Curated Sample Sequence: 1 Event/Year + Inflections -> 2026 Gate -> Live Post-2026 ---
 TIMELINE_STEPS: list[dict[str, Any]] = [
@@ -160,13 +207,20 @@ def evaluate_e_other(raw_text: str) -> dict[str, Any]:
     rarity = min(0.92, round(0.68 + min(len(cleaned), 120) / 500.0, 2))
     odds = round(1.8 + rarity * 1.8, 2)
     fp_added = 12 if any(w in cleaned.lower() for w in ("tax", "debt", "regulate", "tariff", "grid", "reserve")) else 18
+    
+    sem = classify_via_clarity(cleaned)
+    if len(sem.get("domains") or []) >= 3:
+       rarity = min(0.95, round(rarity + 0.04, 2))
+       odds = round(1.8 + rarity * 1.8, 2)
     return {
-        "accepted": True,
-        "rarity": rarity,
-        "odds": odds,
-        "fp_added": fp_added,
-        "summary": cleaned,
-    }
+       "accepted": True,
+       "rarity": rarity,
+       "odds": odds,
+       "fp_added": fp_added,
+       "summary": cleaned,
+       "semantic": sem,
+   }
+ 
 
 
 def compute_cps(s: GameSession) -> dict[str, float]:
@@ -296,8 +350,12 @@ def api_choose() -> Any:
         "fc_delta": fc_delta,
     })
     s.step_index += 1
+    sync_status = log_acm_turn_and_session(
+        session_data=serialize_session(s),
+        turn_event=s.choice_log[-1],
+        uid=body.get("uid"),
+    )
     return jsonify(serialize_session(s))
-
 
 @app.route("/api/reconcile", methods=["POST"])
 def api_reconcile() -> Any:
@@ -333,7 +391,6 @@ def api_reconcile() -> Any:
         }
     return jsonify(serialize_session(s))
 
-
 @app.route("/api/rollback", methods=["POST"])
 def api_rollback() -> Any:
     """Reset back to a flagged historical turn for replay."""
@@ -352,5 +409,3 @@ def api_rollback() -> Any:
 
     if __name__ == "__main__":
        app.run(debug=True, port=5000)
-if __name__ == "__main__":
-    app.run(debug=True, port=5000)
