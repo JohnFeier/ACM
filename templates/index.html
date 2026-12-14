@@ -151,6 +151,11 @@
       </div>
     </section>
 
+    <div id="navGuardBanner" class="meta" style="margin:8px 0 12px 0; padding:8px 12px; background:#0f2f32; border-left:3px solid #e0a82e; border-radius:4px;">
+      Tip: Use the in-app <strong>Rollback</strong> buttons during a run?using your browser's Back button will exit the session.
+      <span id="loadingStatus" style="margin-left:12px; color:#f4c95d; font-weight:bold;"></span>
+    </div>
+
     <section class="card" id="gateCard" style="display:none;">
       <h2>2026 Reconciliation Gate</h2>
       <p id="gateText">Evaluate accumulated Friction Points (FP) before entering live post-2026 markets.</p>
@@ -206,18 +211,34 @@
       if (data) { state = data; render(); }
     }
 
+    let isSubmitting = false;
     async function submitChoice(key) {
-      const stake_cr = parseFloat(document.getElementById("stakeInput").value || "50");
-      const confidence = parseFloat(document.getElementById("confInput").value || "0.5");
-      const custom_text = document.getElementById("customText").value;
-      const data = await postJson("/api/choose", {
-        run_id: state.run_id, key, stake_cr, confidence, custom_text
-      });
-      if (data) {
-        document.getElementById("customEBox").style.display = "none";
-        document.getElementById("customText").value = "";
-        state = data;
-        render();
+      if (isSubmitting) return;
+      isSubmitting = true;
+      const statusEl = document.getElementById("loadingStatus");
+      if (statusEl) {
+        statusEl.textContent = key === "E"
+          ? "Scoring custom thesis via 36-domain Context Finder..."
+          : "Recording turn...";
+      }
+      document.querySelectorAll("button").forEach(b => b.disabled = true);
+      try {
+        const stake_cr = parseFloat(document.getElementById("stakeInput").value || "50");
+        const confidence = parseFloat(document.getElementById("confInput").value || "0.5");
+        const custom_text = document.getElementById("customText").value;
+        const data = await postJson("/api/choose", {
+          run_id: state.run_id, key, stake_cr, confidence, custom_text
+        });
+        if (data) {
+          document.getElementById("customEBox").style.display = "none";
+          document.getElementById("customText").value = "";
+          state = data;
+          render();
+        }
+      } finally {
+        isSubmitting = false;
+        if (statusEl) statusEl.textContent = "";
+        document.querySelectorAll("button").forEach(b => b.disabled = false);
       }
     }
 
@@ -365,6 +386,12 @@
         </table>`;
       }
     }
+    window.addEventListener("beforeunload", (e) => {
+      if (typeof state !== "undefined" && state && state.run_id) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
   </script>
 </body>
 </html>
